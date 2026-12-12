@@ -19,9 +19,20 @@ const links = [...document.querySelectorAll('.work-link, .skill-work, .case-link
 let returnToLink;
 const tabHash = tab => '#' + tab.id.slice(4);
 
+const projects = [...document.querySelectorAll('.project-picker a')];
+
 function syncViewer() {
+  const project = projects.find(link => link.hash === location.hash);
+  const sectionHash = project ? '#creative' : location.hash;
+  if (project) {
+    for (const link of projects) {
+      if (project === link) link.setAttribute('aria-current', 'true');
+      else link.removeAttribute('aria-current');
+      document.getElementById(link.getAttribute('aria-controls')).hidden = link !== project;
+    }
+  }
   const tab = viewers.flatMap(viewer => [...viewer.querySelectorAll('[role="tab"]')])
-    .find(item => tabHash(item) === location.hash);
+    .find(item => tabHash(item) === sectionHash);
   const viewer = tab?.closest('dialog');
   for (const other of viewers) {
     if (other !== viewer && other.open) other.close();
@@ -40,7 +51,7 @@ function syncViewer() {
       links.find(link => link.hash === location.hash);
     viewer.showModal();
   }
-  tab.focus({ preventScroll: true });
+  if (!project || document.activeElement !== project) tab.focus({ preventScroll: true });
 }
 
 function dismissViewer(viewer) {
@@ -57,6 +68,15 @@ function dismissViewer(viewer) {
 
 if (viewers.length && viewers.every(viewer => typeof viewer.showModal === 'function')) {
   document.documentElement.classList.add('has-work-viewer');
+  for (const choice of projects) {
+    choice.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;
+      event.preventDefault();
+      choice.focus({ preventScroll: true });
+      history.replaceState(history.state, '', choice.hash);
+      syncViewer();
+    });
+  }
   for (const link of links) {
     if (link.dataset.sample) link.href = '#' + link.dataset.sample;
     link.setAttribute('aria-haspopup', 'dialog');
