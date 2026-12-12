@@ -67,3 +67,105 @@ copyButton.addEventListener('click', async () => {
   }
   statusTimeout = setTimeout(() => { status.textContent = ''; }, 5000);
 });
+
+// Keep one history entry per visit to the viewer. Each work sample is shareable.
+const workDialog = document.getElementById('work-viewer');
+const workTabs = [...workDialog.querySelectorAll('[role="tab"]')];
+const workLinks = [...document.querySelectorAll('.work-link, .skill-work')];
+const workBody = workDialog.querySelector('.viewer-body');
+const workClose = workDialog.querySelector('.viewer-close');
+
+let returnToLink;
+
+function showSample(tab) {
+  workTabs.forEach(item => {
+    const active = item === tab;
+    item.setAttribute('aria-selected', String(active));
+    item.tabIndex = active ? 0 : -1;
+    document.getElementById(item.getAttribute('aria-controls')).hidden = !active;
+  });
+  workBody.scrollTop = 0;
+  if (!workDialog.open) {
+    returnToLink = workLinks.find(link => link === document.activeElement)
+      || workLinks.find(link => link.hash === location.hash);
+    workDialog.showModal();
+  }
+  tab.focus({ preventScroll: true });
+}
+
+function syncSample() {
+  const tab = workTabs.find(item => '#' + item.id.slice(4) === location.hash);
+  if (tab) showSample(tab);
+  else if (workDialog.open) workDialog.close();
+}
+
+function dismissSample() {
+  if (history.state?.fromWorkLink) {
+    history.back();
+  } else {
+    // A recruiter may have landed directly on a work sample.
+    history.replaceState(null, '', location.pathname + location.search);
+    workDialog.close();
+  }
+}
+
+if (typeof workDialog.showModal === 'function') {
+  document.documentElement.classList.add('has-work-viewer');
+  workLinks.filter(link => link.dataset.sample).forEach(link => {
+    link.href = '#' + link.dataset.sample;
+    link.setAttribute('aria-haspopup', 'dialog');
+  });
+  workLinks.forEach(link => link.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;
+    event.preventDefault();
+    link.focus({ preventScroll: true });
+    history.pushState({ fromWorkLink: true }, '', link.hash);
+    syncSample();
+  }));
+
+  workTabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => {
+      history.replaceState(history.state, '', '#' + tab.id.slice(4));
+      showSample(tab);
+    });
+    tab.addEventListener('keydown', event => {
+      const count = workTabs.length;
+      const next = {
+        ArrowLeft: (index + count - 1) % count,
+        ArrowRight: (index + 1) % count,
+        Home: 0,
+        End: count - 1
+      }[event.key];
+      if (!Number.isInteger(next)) return;
+      event.preventDefault();
+      workTabs[next].click();
+    });
+  });
+  workClose.addEventListener('click', dismissSample);
+  // Returning to #top can move focus away after the dialog closes.
+  workDialog.addEventListener('close', () => {
+    if (!workDialog.open && document.activeElement === document.body) returnToLink?.focus({ preventScroll: true });
+  });
+  workDialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    dismissSample();
+  });
+  workDialog.addEventListener('click', event => {
+    if (event.target === workDialog) dismissSample();
+  });
+  window.addEventListener('popstate', syncSample);
+  window.addEventListener('hashchange', syncSample);
+  syncSample();
+}
+
+// Scenario controls only affect the example in their own panel.
+workDialog.querySelectorAll('[data-switcher]').forEach(board => {
+  const controls = board.querySelectorAll('button[aria-controls]');
+  controls.forEach(button => button.addEventListener('click', () => {
+    controls.forEach(item => {
+      const active = item === button;
+      item.setAttribute('aria-pressed', String(active));
+      document.getElementById(item.getAttribute('aria-controls')).hidden = !active;
+    });
+  }));
+});
